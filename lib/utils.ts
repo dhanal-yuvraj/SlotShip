@@ -19,7 +19,10 @@ export function initials(name?: string | null) {
 }
 
 export function appUrl() {
-  const configuredUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  // On Vercel, fall back to the project's production domain (always HTTPS) when no URL is configured.
+  const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim() || process.env.VERCEL_URL?.trim();
+  const configuredUrl =
+    process.env.NEXT_PUBLIC_APP_URL?.trim() || (vercelHost ? `https://${vercelHost}` : undefined);
   if (!configuredUrl) {
     if (process.env.NODE_ENV === "production") {
       throw new Error("NEXT_PUBLIC_APP_URL must be configured in production.");

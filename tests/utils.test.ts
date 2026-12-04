@@ -22,8 +22,11 @@ test("normalizeTags canonicalizes, de-duplicates and respects the limit", () => 
 test("appUrl requires a valid HTTPS origin in production", () => {
   const previousNodeEnv = process.env.NODE_ENV;
   const previousAppUrl = process.env.NEXT_PUBLIC_APP_URL;
+  const vercelKeys = ["VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_URL"] as const;
+  const previousVercel = vercelKeys.map((key) => process.env[key]);
 
   try {
+    for (const key of vercelKeys) delete process.env[key];
     Reflect.set(process.env, "NODE_ENV", "production");
     delete process.env.NEXT_PUBLIC_APP_URL;
     assert.throws(() => appUrl(), /NEXT_PUBLIC_APP_URL must be configured/);
@@ -33,7 +36,15 @@ test("appUrl requires a valid HTTPS origin in production", () => {
 
     process.env.NEXT_PUBLIC_APP_URL = "https://slotship.example/";
     assert.equal(appUrl(), "https://slotship.example");
+
+    delete process.env.NEXT_PUBLIC_APP_URL;
+    process.env.VERCEL_PROJECT_PRODUCTION_URL = "slotship.vercel.app";
+    assert.equal(appUrl(), "https://slotship.vercel.app");
   } finally {
+    vercelKeys.forEach((key, i) => {
+      if (previousVercel[i] === undefined) delete process.env[key];
+      else process.env[key] = previousVercel[i];
+    });
     if (previousNodeEnv === undefined) Reflect.deleteProperty(process.env, "NODE_ENV");
     else Reflect.set(process.env, "NODE_ENV", previousNodeEnv);
     if (previousAppUrl === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
