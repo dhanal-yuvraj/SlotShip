@@ -1,0 +1,377 @@
+// SlotShip — product data only. Page views and clicks live in GA4 / PostHog / Clarity, never here.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider  = "postgresql"
+}
+
+// ─── Enums ──────────────────────────────────────────────────────────────────
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+}
+
+enum BuilderRole {
+  FRONTEND
+  BACKEND
+  FULL_STACK
+  UI_UX
+  AI_ML
+  MOBILE
+  PITCH_PRODUCT
+}
+
+enum AvailabilityStatus {
+  AVAILABLE_NOW
+  OPEN_TO_OFFERS
+  BUSY
+}
+
+enum CommitmentMode {
+  WEEKEND_HACKATHON
+  SIDE_PROJECT
+  OPEN_SOURCE
+}
+
+enum LocationMode {
+  ONLINE
+  HYBRID
+  IN_PERSON
+}
+
+enum TeamType {
+  HACKATHON
+  SIDE_PROJECT
+}
+
+enum TeamStatus {
+  RECRUITING
+  FULL
+  COMPLETED
+  ARCHIVED
+}
+
+enum TeamLocation {
+  ONLINE
+  CITY
+  SAME_COLLEGE
+}
+
+enum SlotStatus {
+  OPEN
+  FILLED
+}
+
+enum MatchType {
+  USER_APPLICATION
+  TEAM_INVITE
+}
+
+enum MatchStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+}
+
+enum ProjectSource {
+  MANUAL
+  GITHUB
+}
+
+enum MessageKind {
+  MESSAGE
+  SYSTEM
+}
+
+enum VouchBadge {
+  ACTUALLY_SHIPPED
+  CLUTCH_DEBUGGER
+  FAST_COMMUNICATOR
+  STRONG_DESIGN_EYE
+}
+
+// ─── Auth.js tables ─────────────────────────────────────────────────────────
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─── Product ────────────────────────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String?
+  username      String    @unique
+
+  headline       String?
+  bio            String?
+  college        String?
+  city           String?
+  primaryRole    BuilderRole?
+  secondaryRoles BuilderRole[]
+  skills         String[]
+
+  githubUsername String?
+  githubUrl      String?
+  portfolioUrl   String?
+  linkedinUrl    String?
+
+  availabilityStatus    AvailabilityStatus @default(BUSY)
+  commitmentMode        CommitmentMode?
+  locationPreference    LocationMode       @default(ONLINE)
+  availabilityExpiresAt DateTime?
+
+  shipScore  Int        @default(0)
+  isVerified Boolean    @default(false)
+  role       UserRole   @default(USER)
+  status     UserStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  accounts        Account[]
+  sessions        Session[]
+  projects        Project[]
+  ledTeams        Team[]         @relation("TeamLeader")
+  memberships     TeamMember[]
+  filledSlots     TeamSlot[]     @relation("SlotFilledBy")
+  matchRequests   MatchRequest[] @relation("MatchCandidate")
+  sentRequests    MatchRequest[] @relation("MatchSender")
+  messages        TeamMessage[]
+  createdTasks    TeamTask[]     @relation("TaskCreator")
+  vouchesGiven    PeerVouch[]    @relation("VouchFrom")
+  vouchesReceived PeerVouch[]    @relation("VouchTo")
+  lobbies         EventLobby[]   @relation("LobbyBuilders")
+
+  @@index([availabilityStatus, availabilityExpiresAt])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Project {
+  id          String        @id @default(cuid())
+  userId      String
+  title       String
+  description String
+  techStack   String[]
+  liveUrl     String?
+  repoUrl     String?
+  rolePlayed  String?
+  source      ProjectSource @default(MANUAL)
+  stars       Int?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pinnedInMatch MatchRequest[]
+
+  @@unique([userId, repoUrl])
+  @@index([userId])
+}
+
+model EventLobby {
+  id          String       @id @default(cuid())
+  name        String
+  slug        String       @unique
+  description String
+  eventDate   DateTime?
+  mode        LocationMode @default(ONLINE)
+  location    String?
+  websiteUrl  String?
+  isFeatured  Boolean      @default(false)
+  isArchived  Boolean      @default(false)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  teams    Team[]
+  builders User[] @relation("LobbyBuilders")
+
+  @@index([isArchived, isFeatured])
+}
+
+model Team {
+  id           String       @id @default(cuid())
+  name         String
+  description  String
+  type         TeamType
+  status       TeamStatus   @default(RECRUITING)
+  leaderId     String
+  lobbyId      String?
+  locationMode TeamLocation @default(ONLINE)
+  city         String?
+  college      String?
+  techStack    String[]
+  deadline     DateTime?
+  isFeatured   Boolean      @default(false)
+  completedAt  DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  leader   User          @relation("TeamLeader", fields: [leaderId], references: [id], onDelete: Cascade)
+  lobby    EventLobby?   @relation(fields: [lobbyId], references: [id], onDelete: SetNull)
+  slots    TeamSlot[]
+  members  TeamMember[]
+  messages TeamMessage[]
+  tasks    TeamTask[]
+  vouches  PeerVouch[]
+
+  @@index([status, isFeatured, createdAt])
+  @@index([lobbyId])
+  @@index([leaderId])
+}
+
+model TeamMember {
+  id        String   @id @default(cuid())
+  teamId    String
+  userId    String
+  roleTitle String
+  joinedAt  DateTime @default(now())
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+  @@index([userId])
+}
+
+model TeamSlot {
+  id             String      @id @default(cuid())
+  teamId         String
+  role           BuilderRole
+  roleTitle      String
+  requiredSkills String[]
+  status         SlotStatus  @default(OPEN)
+  filledByUserId String?
+  filledAt       DateTime?
+  position       Int         @default(0)
+  createdAt      DateTime    @default(now())
+
+  team          Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  filledBy      User?          @relation("SlotFilledBy", fields: [filledByUserId], references: [id], onDelete: SetNull)
+  matchRequests MatchRequest[]
+
+  @@index([teamId, status])
+  @@index([status, role])
+  @@index([filledAt])
+}
+
+/// One model for both directions: a builder applying to a slot, or a team inviting a builder.
+/// `userId` is always the builder who would fill the slot; `senderId` is whoever initiated it.
+model MatchRequest {
+  id              String      @id @default(cuid())
+  type            MatchType
+  slotId          String
+  userId          String
+  senderId        String
+  pitchMessage    String
+  pinnedProjectId String?
+  status          MatchStatus @default(PENDING)
+  expiresAt       DateTime?
+  respondedAt     DateTime?
+  createdAt       DateTime    @default(now())
+
+  slot          TeamSlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  user          User     @relation("MatchCandidate", fields: [userId], references: [id], onDelete: Cascade)
+  sender        User     @relation("MatchSender", fields: [senderId], references: [id], onDelete: Cascade)
+  pinnedProject Project? @relation(fields: [pinnedProjectId], references: [id], onDelete: SetNull)
+
+  @@index([slotId, status])
+  @@index([userId, status])
+  @@index([senderId, status])
+  @@index([status, expiresAt])
+}
+
+model TeamMessage {
+  id        String      @id @default(cuid())
+  teamId    String
+  userId    String?
+  kind      MessageKind @default(MESSAGE)
+  body      String
+  createdAt DateTime    @default(now())
+
+  team Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([teamId, createdAt])
+}
+
+model TeamTask {
+  id          String   @id @default(cuid())
+  teamId      String
+  title       String
+  isDone      Boolean  @default(false)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  team      Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdBy User? @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([teamId])
+}
+
+model PeerVouch {
+  id         String     @id @default(cuid())
+  fromUserId String
+  toUserId   String
+  teamId     String
+  badgeType  VouchBadge
+  createdAt  DateTime   @default(now())
+
+  fromUser User @relation("VouchFrom", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser   User @relation("VouchTo", fields: [toUserId], references: [id], onDelete: Cascade)
+  team     Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([fromUserId, toUserId, teamId, badgeType])
+  @@index([toUserId])
+}

@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/slotship
+      DIRECT_URL: postgresql://ci:ci@localhost:5432/slotship
+      NEXTAUTH_SECRET: ci-placeholder-not-for-deployment
+      NEXTAUTH_URL: https://slotship.example
+      NEXT_PUBLIC_APP_URL: https://slotship.example
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run verify
+      - run: npm run build
