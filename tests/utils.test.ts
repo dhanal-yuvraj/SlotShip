@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { validateProductionAuthUrl } from "../lib/auth-config";
 import { appUrl, normalizeTags, normalizeUrl, slugify } from "../lib/utils";
 
 test("slugify normalizes unicode and bounds slug length", () => {
@@ -38,4 +39,19 @@ test("appUrl requires a valid HTTPS origin in production", () => {
     if (previousAppUrl === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
     else process.env.NEXT_PUBLIC_APP_URL = previousAppUrl;
   }
+});
+
+test("production auth URL validation is deferred until runtime", () => {
+  assert.doesNotThrow(() =>
+    validateProductionAuthUrl({
+      NODE_ENV: "production",
+      NEXT_PHASE: "phase-production-build",
+      NEXTAUTH_URL: "http://localhost:3000",
+    }),
+  );
+  assert.throws(
+    () => validateProductionAuthUrl({ NODE_ENV: "production", NEXTAUTH_URL: "http://localhost:3000" }),
+    /must use HTTPS/,
+  );
+  assert.throws(() => validateProductionAuthUrl({ NODE_ENV: "production" }), /must be configured/);
 });

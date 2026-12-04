@@ -8,6 +8,7 @@ import { cookies } from "next/headers";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { validateProductionAuthUrl } from "@/lib/auth-config";
 import { generateUniqueUsername } from "@/lib/username";
 import { syncTopRepos } from "@/lib/github";
 
@@ -30,11 +31,7 @@ function resolveSecret() {
   return g.__slotshipDevSecret;
 }
 
-if (process.env.NODE_ENV === "production") {
-  const authUrl = process.env.NEXTAUTH_URL || process.env.AUTH_URL;
-  if (!authUrl) throw new Error("[auth] NEXTAUTH_URL or AUTH_URL must be configured in production.");
-  if (new URL(authUrl).protocol !== "https:") throw new Error("[auth] The production authentication URL must use HTTPS.");
-}
+validateProductionAuthUrl();
 
 const baseAdapter = PrismaAdapter(prisma);
 
